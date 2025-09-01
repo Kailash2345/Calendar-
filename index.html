@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Simple Calendar App</title>
+<style>
+  :root{
+    --bg:#0f1724; --card:#0b1220; --accent:#0ea5a4; --muted:#94a3b8; --white:#e6eef7;
+  }
+  *{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;}
+  body{margin:0;background:linear-gradient(180deg,#071025 0%, #0b1730 100%);color:var(--white);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;}
+  .app{width:100%;max-width:1000px;background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(0,0,0,0.07));border-radius:12px;padding:18px;box-shadow:0 8px 30px rgba(2,6,23,0.6);}
+  .header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:12px;}
+  .title{font-size:20px;font-weight:700;display:flex;gap:10px;align-items:center;}
+  .controls{display:flex;gap:8px;align-items:center;}
+  button{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--white);padding:8px 10px;border-radius:8px;cursor:pointer;}
+  button.primary{background:var(--accent);color:#052022;border:none;box-shadow:0 6px 16px rgba(14,165,164,0.12);}
+  .calendar-wrap{display:grid;grid-template-columns:1fr 320px;gap:14px;}
+  @media (max-width:820px){.calendar-wrap{grid-template-columns:1fr;}.sidebar{order:2}}
+  .month{background:transparent;padding:12px;border-radius:10px;}
+  .weekdays{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:13px;color:var(--muted);padding:8px 0;}
+  .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;}
+  .day{
+    min-height:90px;background:rgba(255,255,255,0.02);border-radius:8px;padding:8px;position:relative;overflow:hidden;
+    border:1px solid transparent;
+  }
+  .day.other{opacity:0.35}
+  .day .date{font-weight:600;font-size:13px;}
+  .day .dots{position:absolute;left:8px;bottom:8px;display:flex;gap:6px;flex-wrap:wrap;}
+  .dot{width:8px;height:8px;border-radius:999px;background:var(--accent);opacity:0.95}
+  .day.today{box-shadow:0 0 0 2px rgba(14,165,164,0.08);border:1px dashed rgba(14,165,164,0.14);}
+  .day:hover{transform:translateY(-2px);transition:all .12s}
+  .sidebar{background:rgba(255,255,255,0.02);padding:12px;border-radius:10px;min-height:320px;}
+  .sidebar h3{margin:0 0 8px 0;font-size:16px;}
+  .event{background:rgba(255,255,255,0.03);padding:8px;border-radius:8px;margin-bottom:8px;border-left:4px solid rgba(255,255,255,0.03);}
+  .event .meta{font-size:12px;color:var(--muted)}
+  .event .title{font-weight:700;margin:4px 0;}
+  .empty{color:var(--muted);font-size:14px;padding:16px;text-align:center}
+  /* Modal */
+  .modal-bg{position:fixed;inset:0;background:rgba(2,6,23,0.6);display:none;align-items:center;justify-content:center;z-index:40;padding:20px;}
+  .modal{background:#071426;padding:16px;border-radius:10px;min-width:280px;max-width:520px;width:100%;}
+  .form-row{display:flex;gap:8px;margin-bottom:10px;}
+  label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px;}
+  input[type="text"],input[type="time"],textarea,select{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:var(--white);}
+  textarea{min-height:80px;resize:vertical;}
+  .flex{display:flex;gap:8px;align-items:center;}
+  .small{font-size:12px;color:var(--muted)}
+  .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:10px;}
+  .btn-danger{background:transparent;border:1px solid rgba(255,0,0,0.12);color:#ffa3a3}
+  /* tiny responsive */
+  @media (max-width:480px){
+    .day{min-height:76px;padding:6px}
+  }
+</style>
+</head>
+<body>
+  <div class="app" role="application" aria-label="Calendar App">
+    <div class="header">
+      <div class="title">📅 Calendar App</div>
+      <div class="controls">
+        <button id="prevBtn">◀</button>
+        <button id="todayBtn" class="primary">Today</button>
+        <button id="nextBtn">▶</button>
+      </div>
+    </div>
+
+    <div class="calendar-wrap">
+      <div>
+        <div class="month">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+            <div>
+              <strong id="monthTitle">Month Year</strong>
+              <div class="small" id="monthSub"></div>
+            </div>
+            <div class="small">Click a day to add event</div>
+          </div>
+
+          <div class="weekdays" aria-hidden="true">
+            <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+          </div>
+
+          <div class="grid" id="calendarGrid" role="grid" aria-label="Calendar days"></div>
+        </div>
+      </div>
+
+      <aside class="sidebar" id="sidebar">
+        <h3 id="selectedDayTitle">Events</h3>
+        <div id="eventList" aria-live="polite"></div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal-bg" id="modalBg" role="dialog" aria-modal="true">
+    <div class="modal" role="document">
+      <h3 id="modalHeading">Add Event</h3>
+      <div style="margin-top:8px;">
+        <label>Title</label>
+        <input id="eventTitle" type="text" placeholder="Event title (required)" />
+      </div>
+      <div class="form-row">
+        <div style="flex:1">
+          <label>Time</label>
+          <input id="eventTime" type="time" />
+        </div>
+        <div style="width:130px">
+          <label>Color</label>
+          <select id="eventColor">
+            <option value="#0ea5a4">Teal</option>
+            <option value="#f97316">Orange</option>
+            <option value="#ef4444">Red</option>
+            <option value="#60a5fa">Blue</option>
+            <option value="#a78bfa">Purple</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label>Description</label>
+        <textarea id="eventDesc" placeholder="Optional description"></textarea>
+      </div>
+
+      <div class="actions">
+        <button id="deleteEventBtn" class="btn-danger" style="display:none">Delete</button>
+        <button id="cancelBtn">Cancel</button>
+        <button id="saveBtn" class="primary">Save Event</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* Simple calendar with localStorage events
+   Events structure in localStorage: key 'calendar.events' => { "YYYY-MM-DD": [ {id,title,time,desc,color} ] }
+*/
+(function(){
+  const grid = document.getElementById('calendarGrid');
+  const monthTitle = document.getElementById('monthTitle');
+  const monthSub = document.getElementById('monthSub');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const todayBtn = document.getElementById('todayBtn');
+  const eventList = document.getElementById('eventList');
+  const selectedDayTitle = document.getElementById('selectedDayTitle');
+
+  const modalBg = document.getElementById('modalBg');
+  const modalHeading = document.getElementById('modalHeading');
+  const eventTitle = document.getElementById('eventTitle');
+  const eventTime = document.getElementById('eventTime');
+  const eventDesc = document.getElementById('eventDesc');
+  const eventColor = document.getElementById('eventColor');
+  const saveBtn = document.getElementById('saveBtn');
+  const cancelBtn = document.getElementById('cancelBtn');
+  const deleteBtn = document.getElementById('deleteEventBtn');
+
+  let current = new Date(); // view month
+  let selectedDate = formatDate(new Date()); // YYYY-MM-DD
+  let editEventId = null;
+
+  function loadEvents(){
+    try{
+      return JSON.parse(localStorage.getItem('calendar.events') || '{}');
+    }catch(e){
+      return {};
+    }
+  }
+  function saveEvents(obj){
+    localStorage.setItem('calendar.events', JSON.stringify(obj));
+  }
+  function getEventsFor(day){
+    const all = loadEvents();
+    return all[day] ? all[day].slice().sort((a,b)=> (a.time||'') > (b.time||'') ? 1 : -1) : [];
+  }
+
+  function formatDate(d){
+    const y = d.getFullYear();
+    const m = String(d.getMonth()+1).padStart(2,'0');
+    const day = String(d.getDate()).padStart(2,'0');
+    return `${y}-${m}-${day}`;
+  }
+  function dayLabel(iso){
+    const dt = new Date(iso);
+    return dt.toDateString();
+  }
+
+  function render(){
+    grid.innerHTML = '';
+    const year = current.getFullYear();
+    const month = current.getMonth();
+    const first = new Date(year, month, 1);
+    const last = new Date(year, month+1, 0);
+    const startDay = first.getDay(); // 0..6
+    const totalDays = last.getDate();
+
+    monthTitle.textContent = first.toLocaleString('default',{ month:'long', year: 'numeric'});
+    monthSub.textContent = `${first.toLocaleString('default',{month:'long'})} ${year}`;
+
+    // previous month's tail
+    const prevLast = new Date(year, month, 0).getDate();
+    const cells = [];
+    for(let i = startDay-1; i>=0; i--){
+      const dateNum = prevLast - i;
+      const d = new Date(year, month-1, dateNum);
+      cells.push({date:d, other:true});
+    }
+    // current month days
+    for(let i=1;i<=totalDays;i++){
+      const d = new Date(year, month, i);
+      cells.push({date:d, other:false});
+    }
+    // next month fill to complete weeks
+    while(cells.length % 7 !== 0){
+      const d = new Date(year, month+1, cells.length - (startDay + totalDays) + 1);
+      cells.push({date:d, other:true});
+    }
+
+    const todayISO = formatDate(new Date());
+    cells.forEach(c=>{
+      const iso = formatDate(c.date);
+      const evCount = getEventsFor(iso).length;
+      const el = document.createElement('button');
+      el.className = 'day' + (c.other ? ' other' : '') + (iso===todayISO ? ' today' : '');
+      el.setAttribute('data-date', iso);
+      el.setAttribute('aria-label', `Day ${c.date.getDate()} ${c.other? 'other month':''}`);
+      el.innerHTML = `<div class="date">${c.date.getDate()}</div>`;
+      if(evCount>0){
+        const dotsWrap = document.createElement('div');
+        dotsWrap.className = 'dots';
+        // show up to 4 dots, else number
+        if(evCount<=4){
+          for(let i=0;i<evCount;i++){
+            const dot = document.createElement('div');
+            dot.className='dot';
+            dotsWrap.appendChild(dot);
+          }
+        }else{
+          const badge = document.createElement('div');
+          badge.className='small';
+          badge.textContent = evCount+' events';
+          dotsWrap.appendChild(badge);
+        }
+        el.appendChild(dotsWrap);
+      }
+
+      el.addEventListener('click', ()=> openAddModal(iso));
+      grid.appendChild(el);
+    });
+
+    // update selected day (if month changed and selected date not in view, pick first day of month)
+    const sel = new Date(selectedDate);
+    if(sel.getMonth() !== month || sel.getFullYear() !== year){
+      // select first visible date of calendar that belongs to current month
+      const fallback = new Date(year,month,1);
+      selectedDate = formatDate(fallback);
+    }
+    renderSidebar();
+  }
+
+  function renderSidebar(){
+    const evs = getEventsFor(selectedDate);
+    selectedDayTitle.textContent = 'Events — ' + (new Date(selectedDate)).toDateString();
+    eventList.innerHTML = '';
+    if(evs.length===0){
+      const e = document.createElement('div');
+      e.className='empty';
+      e.textContent = 'Koi event nahi hai. Day pe click karke add karein.';
+      eventList.appendChild(e);
+      return;
+    }
+    evs.forEach(ev=>{
+      const card = document.createElement('div');
+      card.className='event';
+      card.style.borderLeftColor = ev.color || 'rgba(255,255,255,0.06)';
+      const tmeta = document.createElement('div');
+      tmeta.className='meta';
+      tmeta.textContent = ev.time ? ev.time : '';
+      const title = document.createElement('div');
+      title.className='title';
+      title.textContent = ev.title;
+      const desc = document.createElement('div');
+      desc.className='small';
+      desc.textContent = ev.desc || '';
+      const actions = document.createElement('div');
+      actions.style.display='flex'; actions.style.gap='8px'; actions.style.marginTop='8px';
+      const edit = document.createElement('button'); edit.textContent='Edit';
+      const del = document.createElement('button'); del.textContent='Delete'; del.className='btn-danger';
+      edit.addEventListener('click', ()=> openEditModal(selectedDate, ev.id));
+      del.addEventListener('click', ()=> {
+        if(confirm('Delete this event?')){
+          deleteEvent(selectedDate, ev.id);
+        }
+      });
+      actions.appendChild(edit); actions.appendChild(del);
+
+      card.appendChild(tmeta); card.appendChild(title); if(ev.desc) card.appendChild(desc); card.appendChild(actions);
+      eventList.appendChild(card);
+    });
+  }
+
+  function openAddModal(iso){
+    selectedDate = iso;
+    editEventId = null;
+    modalHeading.textContent = 'Add Event — ' + dayLabel(iso);
+    eventTitle.value=''; eventTime.value=''; eventDesc.value=''; eventColor.value='#0ea5a4';
+    deleteBtn.style.display='none';
+    showModal();
+    renderSidebar();
+  }
+  function openEditModal(iso, id){
+    selectedDate = iso;
+    const evs = getEventsFor(iso);
+    const ev = evs.find(x=>x.id===id);
+    if(!ev) return alert('Event not found');
+    editEventId = id;
+    modalHeading.textContent = 'Edit Event — ' + dayLabel(iso);
+    eventTitle.value = ev.title || '';
+    eventTime.value = ev.time || '';
+    eventDesc.value = ev.desc || '';
+    eventColor.value = ev.color || '#0ea5a4';
+    deleteBtn.style.display='inline-block';
+    showModal();
+  }
+
+  function showModal(){ modalBg.style.display='flex'; eventTitle.focus(); }
+  function hideModal(){ modalBg.style.display='none'; editEventId = null; }
+
+  saveBtn.addEventListener('click', ()=>{
+    const title = eventTitle.value.trim();
+    if(!title){ alert('Please enter event title'); eventTitle.focus(); return; }
+    const time = eventTime.value;
+    const desc = eventDesc.value.trim();
+    const color = eventColor.value;
+    if(editEventId){
+      updateEvent(selectedDate, editEventId, {title,time,desc,color});
+    }else{
+      addEvent(selectedDate, {title,time,desc,color});
+    }
+    hideModal(); render();
+  });
+  cancelBtn.addEventListener('click', ()=> hideModal());
+  modalBg.addEventListener('click', (e)=> { if(e.target===modalBg) hideModal(); });
+
+  deleteBtn.addEventListener('click', ()=>{
+    if(!editEventId) return;
+    if(confirm('Are you sure to delete this event?')){
+      deleteEvent(selectedDate, editEventId);
+      hideModal(); render();
+    }
+  });
+
+  function addEvent(iso, ev){
+    const all = loadEvents();
+    const id = 'e'+Date.now() + Math.random().toString(16).slice(2,6);
+    const entry = Object.assign({id}, ev);
+    if(!all[iso]) all[iso]=[];
+    all[iso].push(entry);
+    saveEvents(all);
+  }
+  function updateEvent(iso, id, updates){
+    const all = loadEvents();
+    if(!all[iso]) return;
+    const idx = all[iso].findIndex(x=>x.id===id);
+    if(idx===-1) return;
+    all[iso][idx] = Object.assign({}, all[iso][idx], updates);
+    saveEvents(all);
+  }
+  function deleteEvent(iso, id){
+    const all = loadEvents();
+    if(!all[iso]) return;
+    all[iso] = all[iso].filter(x=>x.id!==id);
+    if(all[iso].length===0) delete all[iso];
+    saveEvents(all);
+    render();
+  }
+
+  // navigation
+  prevBtn.addEventListener('click', ()=> {
+    current.setMonth(current.getMonth()-1); render();
+  });
+  nextBtn.addEventListener('click', ()=> {
+    current.setMonth(current.getMonth()+1); render();
+  });
+  todayBtn.addEventListener('click', ()=> {
+    current = new Date(); selectedDate = formatDate(new Date()); render();
+  });
+
+  // initial selected date = today
+  selectedDate = formatDate(new Date());
+  render();
+
+  // expose render in case user wants to access from console
+  window.calendarApp = { render };
+})();
+</script>
+</body>
+</html>
